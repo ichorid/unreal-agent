@@ -131,6 +131,9 @@ type Response struct {
 	Output  []Item `json:",omitzero"`
 	Usage   Usage
 	Failure *Failure
+	// InputTransformations is the provider's raw report of input items it changed
+	// or removed, such as OpenAI dropping reasoning after a prefix_mismatch.
+	InputTransformations jsontext.Value `json:",omitzero"`
 }
 
 type Usage struct {

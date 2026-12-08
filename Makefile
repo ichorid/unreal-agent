@@ -2,6 +2,7 @@
 
 build:
 	go build -trimpath -o bin/unreal-agent-runner ./cmd/unreal-agent-runner
+	go build -trimpath -o bin/unreal-agent-usage ./cmd/unreal-agent-usage
 	go -C cmd/unreal-agent-tui build -trimpath -o ../../bin/unreal-agent-tui .
 
 test:

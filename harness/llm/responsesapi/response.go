@@ -13,8 +13,9 @@ import (
 
 func decodeResponse(body []byte) (llm.Response, error) {
 	var envelope struct {
-		Model string         `json:"model"`
-		Usage jsontext.Value `json:"usage"`
+		Model                string         `json:"model"`
+		Usage                jsontext.Value `json:"usage"`
+		InputTransformations jsontext.Value `json:"input_transformations"`
 	}
 	if err := json.Unmarshal(body, &envelope); err != nil {
 		return llm.Response{}, fmt.Errorf("decode response: %w", err)
@@ -28,6 +29,9 @@ func decodeResponse(body []byte) (llm.Response, error) {
 		return llm.Response{}, err
 	}
 	converted.Usage.Raw = envelope.Usage
+	if transformations := envelope.InputTransformations; transformations.Kind() == '[' && string(transformations) != "[]" {
+		converted.InputTransformations = transformations
+	}
 	if source.Usage != nil {
 		converted.Usage.ByModel = map[string]llm.TokenUsage{envelope.Model: converted.Usage.TokenUsage}
 	}

@@ -147,3 +147,25 @@ func TestResponseUsageWithoutModel(t *testing.T) {
 		}
 	}
 }
+
+func TestResponsePreservesInputTransformations(t *testing.T) {
+	const transformations = `[{"type":"reasoning_removed","id":"rs_1","reason":"prefix_mismatch"}]`
+	for _, test := range []struct {
+		name, field, want string
+	}{
+		{name: "reported", field: `,"input_transformations":` + transformations, want: transformations},
+		{name: "empty", field: `,"input_transformations":[]`},
+		{name: "null", field: `,"input_transformations":null`},
+		{name: "absent"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			response, err := decodeResponse([]byte(`{"id":"response-1","model":"m","status":"completed","output":[]` + test.field + `}`))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := string(response.InputTransformations); got != test.want {
+				t.Fatalf("InputTransformations = %q, want %q", got, test.want)
+			}
+		})
+	}
+}
