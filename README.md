@@ -98,3 +98,16 @@ price boundary, reasoning the API dropped (`prefix_mismatch` in
 unreal-agent-runner -p '...' > run.jsonl
 unreal-agent-usage -prices gpt-6.2-sol run.jsonl ~/.local/state/unreal-agent/sessions/*.session.jsonl
 ```
+
+### Searchable transcript and spend cap
+
+Two runner options borrow from JAZ ("Harness as a Language", MIT CSAIL), where
+exposing the agent's own history as data mattered more than subagents:
+
+- `-transcript PATH` appends every message, tool call, and full tool output to
+  a plain-text file and tells the model (once, in the system prompt) that it can
+  grep it. After compaction the model can recover exact details instead of
+  relying on a summary. The system prompt stays fixed, so caching and retained
+  reasoning are unaffected.
+- `-max-cost-usd N -prices gpt-6.2-sol` caps spend per run: at the cap the
+  model gets a message to wrap up; at 1.25× the cap the run stops.

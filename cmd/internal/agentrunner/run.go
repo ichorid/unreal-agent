@@ -7,6 +7,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/unreallabsai/unreal-agent/cmd/internal/usagereport"
 	"io"
 	"io/fs"
 	"os"
@@ -161,6 +162,9 @@ func Run(
 	workspaceDirectory := flags.String("workspace", ".", "agent workspace and Bash working directory")
 	logDirectory := flags.String("log-directory", "", "optional session JSONL log directory; unset writes only to stdout")
 	toolHeartbeatInterval := flags.Duration("tool-heartbeat-interval", 10*time.Minute, "tool-wait heartbeat interval (0 disables)")
+	transcriptPath := flags.String("transcript", "", "append a plain-text transcript (messages, tool calls, full tool outputs) to this `path` and tell the model it can search it; the path must be readable by the Bash tool")
+	maxCostUSD := flags.Float64("max-cost-usd", 0, "per-run spend cap in USD (0 disables); at the cap the model is told to wrap up, at 1.25x the cap the run stops; requires -prices")
+	pricesPreset := flags.String("prices", "", "price `preset` for -max-cost-usd, e.g. gpt-6.2-sol")
 	if err := flags.Parse(args); err != nil {
 		if usageErr != nil {
 			if errors.Is(err, flag.ErrHelp) {
@@ -178,6 +182,13 @@ func Run(
 	}
 	if *toolHeartbeatInterval < 0 {
 		return errors.New("tool heartbeat interval must not be negative")
+	}
+	if *maxCostUSD < 0 {
+		return errors.New("max cost must not be negative")
+	}
+	runPrices, pricesKnown := usagereport.Presets[*pricesPreset]
+	if *maxCostUSD > 0 && !pricesKnown {
+		return fmt.Errorf("-max-cost-usd requires a known -prices preset, got %q", *pricesPreset)
 	}
 
 	if prompt != nil {
@@ -422,6 +433,24 @@ func Run(
 	if parsed.SystemPrompt != nil {
 		systemPrompt = *parsed.SystemPrompt
 	}
+	var transcript io.Writer
+	if path := strings.TrimSpace(*transcriptPath); path != "" {
+		path, err := filepath.Abs(path)
+		if err != nil {
+			return fmt.Errorf("resolve transcript path: %w", err)
+		}
+		file, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
+		if err != nil {
+			return fmt.Errorf("open transcript: %w", err)
+		}
+		defer func() {
+			if err := file.Close(); err != nil {
+				runErr = errors.Join(runErr, fmt.Errorf("close transcript: %w", err))
+			}
+		}()
+		transcript = file
+		systemPrompt += fmt.Sprintf(transcriptPromptFormat, path)
+	}
 	builder.SetSystemPrompt(systemPrompt)
 	for _, definition := range registry.StaticDefinitions() {
 		builder.AddTool(definition.Tool)
@@ -434,6 +463,21 @@ func Run(
 	}
 	observerID := store.AddObserver(observer.Observe)
 	defer store.RemoveObserver(observerID)
+	var modelAdapter llm.Adapter = client
+	if transcript != nil || *maxCostUSD > 0 {
+		wrapped := &runAdapter{next: client, transcript: transcript}
+		if *maxCostUSD > 0 {
+			wrapped.budget = &budget{limitUSD: *maxCostUSD, prices: runPrices, submit: func(input inbox.Input) {
+				// Submit off the coordinator loop, which is what drains the inbox.
+				go func() {
+					if err := inputs.Submit(runContext, input); err != nil && runContext.Err() == nil {
+						observer.failWith(fmt.Errorf("submit budget input: %w", err))
+					}
+				}()
+			}}
+		}
+		modelAdapter = wrapped
+	}
 	current := coordinator.New(coordinator.Dependencies{
 		ToolHeartbeatInterval: *toolHeartbeatInterval,
 		SessionID:             sessionID,
@@ -441,7 +485,7 @@ func Run(
 		Restored:              restored,
 		Sessions:              store,
 		ContextBuilder:        builder,
-		LLM:                   client,
+		LLM:                   modelAdapter,
 		Tools:                 registry,
 		Operations:            operations,
 	})
@@ -707,6 +751,14 @@ func writeSessionItem(output io.Writer, item sessionstore.Item) error {
 		return fmt.Errorf("write session item %d: %w", item.Sequence, err)
 	}
 	return nil
+}
+
+func (observer *sessionObserver) failWith(err error) {
+	observer.mu.Lock()
+	defer observer.mu.Unlock()
+	if observer.err == nil {
+		observer.fail(err)
+	}
 }
 
 func (observer *sessionObserver) fail(err error) {

@@ -43,19 +43,27 @@ type Totals struct {
 	CostUSD             float64
 }
 
-func (totals *Totals) add(usage llm.TokenUsage, prices Prices) {
-	totals.Responses++
-	totals.TokenUsage = totals.TokenUsage.Add(usage)
-	uncached := max(usage.InputTokens-usage.CachedInputTokens-usage.CacheWriteInputTokens, 0)
-	totals.UncachedInputTokens += uncached
+func uncachedInput(usage llm.TokenUsage) int64 {
+	return max(usage.InputTokens-usage.CachedInputTokens-usage.CacheWriteInputTokens, 0)
+}
+
+// Cost returns the USD cost of one response's usage.
+func (prices Prices) Cost(usage llm.TokenUsage) float64 {
 	inputMultiplier, outputMultiplier := 1.0, 1.0
 	if prices.LongContextThreshold > 0 && usage.InputTokens > prices.LongContextThreshold {
 		inputMultiplier, outputMultiplier = prices.LongInputMultiplier, prices.LongOutputMultiplier
 	}
-	totals.CostUSD += (float64(uncached)*prices.Input+
+	return (float64(uncachedInput(usage))*prices.Input+
 		float64(usage.CachedInputTokens)*prices.CachedInput+
 		float64(usage.CacheWriteInputTokens)*prices.CacheWriteInput)*inputMultiplier/1e6 +
 		float64(usage.OutputTokens)*prices.Output*outputMultiplier/1e6
+}
+
+func (totals *Totals) add(usage llm.TokenUsage, prices Prices) {
+	totals.Responses++
+	totals.TokenUsage = totals.TokenUsage.Add(usage)
+	totals.UncachedInputTokens += uncachedInput(usage)
+	totals.CostUSD += prices.Cost(usage)
 }
 
 type Summary struct {
