@@ -58,6 +58,7 @@ const (
 type Settings struct {
 	Model               string              `json:",omitzero"`
 	CompactionThreshold *int64              `json:",omitzero"`
+	Compaction          llm.CompactionMode  `json:",omitzero"`
 	MaxOutputTokens     *int64              `json:",omitzero"`
 	ReasoningEffort     llm.ReasoningEffort `json:",omitzero"`
 }
@@ -106,6 +107,9 @@ func (input Input) DecodeControlMessage() (ControlMessage, error) {
 		}
 		if settings.CompactionThreshold != nil && *settings.CompactionThreshold < 0 {
 			return ControlMessage{}, fmt.Errorf("compaction threshold must not be negative")
+		}
+		if !settings.Compaction.Valid() {
+			return ControlMessage{}, fmt.Errorf("unsupported compaction mode %q", settings.Compaction)
 		}
 		if settings.MaxOutputTokens != nil && *settings.MaxOutputTokens <= 0 {
 			return ControlMessage{}, fmt.Errorf("max output tokens must be positive")

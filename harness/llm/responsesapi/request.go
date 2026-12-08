@@ -10,6 +10,9 @@ import (
 	"github.com/unreallabsai/unreal-agent/internal/openaiapi"
 )
 
+// minServerCompactionThreshold is the API minimum for compact_threshold.
+const minServerCompactionThreshold = 1000
+
 func requestBody(request llm.Request, promptCacheKey string, extensions map[string]jsontext.Value) ([]byte, error) {
 	input, err := requestInput(request.Input)
 	if err != nil {
@@ -53,6 +56,13 @@ func requestBody(request llm.Request, promptCacheKey string, extensions map[stri
 	}
 	if len(tools) != 0 {
 		params.Tools = &tools
+	}
+	if request.Model.Compaction == llm.CompactionServer {
+		if request.Model.CompactionThreshold < minServerCompactionThreshold {
+			return nil, fmt.Errorf("server compaction threshold %d is below the API minimum %d", request.Model.CompactionThreshold, minServerCompactionThreshold)
+		}
+		threshold := int(request.Model.CompactionThreshold)
+		params.ContextManagement = &[]openaiapi.ContextManagementParam{{Type: "compaction", CompactThreshold: &threshold}}
 	}
 	body, err := apijson.Marshal(params)
 	if err != nil {

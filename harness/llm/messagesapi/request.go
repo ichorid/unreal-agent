@@ -63,6 +63,9 @@ func requestParams(request llm.Request, cacheTTL CacheTTL) (anthropicapi.CreateM
 	if err := setUnion(params.CacheControl, cacheControl); err != nil {
 		return params, err
 	}
+	if request.Model.Compaction == llm.CompactionServer {
+		return params, fmt.Errorf("server compaction is not supported by the Messages API; use \"summary\"")
+	}
 	if request.Model.ReasoningEffort != "" {
 		if !request.Model.ReasoningEffort.Valid() {
 			return params, fmt.Errorf("unsupported reasoning effort %q", request.Model.ReasoningEffort)

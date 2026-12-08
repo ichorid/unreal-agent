@@ -614,3 +614,85 @@ func TestRequestBodyRejectsExtensionsOverridingStandardFields(t *testing.T) {
 		})
 	}
 }
+
+func TestRequestBodyEncodesServerCompaction(t *testing.T) {
+	for _, test := range []struct {
+		name  string
+		model llm.Model
+		want  string
+	}{
+		{name: "server", model: llm.Model{ID: "gpt-test", Compaction: llm.CompactionServer, CompactionThreshold: 244_800}, want: `[{"compact_threshold":244800,"type":"compaction"}]`},
+		{name: "summary", model: llm.Model{ID: "gpt-test", Compaction: llm.CompactionSummary, CompactionThreshold: 244_800}},
+		{name: "default", model: llm.Model{ID: "gpt-test", CompactionThreshold: 244_800}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			body, err := requestBody(llm.Request{Model: test.model}, "", nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var request struct {
+				ContextManagement jsontext.Value `json:"context_management"`
+			}
+			if err := json.Unmarshal(body, &request); err != nil {
+				t.Fatal(err)
+			}
+			got := ""
+			if len(request.ContextManagement) != 0 {
+				var value any
+				if err := json.Unmarshal(request.ContextManagement, &value); err != nil {
+					t.Fatal(err)
+				}
+				encoded, err := json.Marshal(value, json.Deterministic(true))
+				if err != nil {
+					t.Fatal(err)
+				}
+				got = string(encoded)
+			}
+			if got != test.want {
+				t.Fatalf("context_management = %s, want %s", got, test.want)
+			}
+		})
+	}
+}
+
+func TestRequestBodyRejectsServerCompactionBelowMinimum(t *testing.T) {
+	_, err := requestBody(llm.Request{Model: llm.Model{ID: "gpt-test", Compaction: llm.CompactionServer, CompactionThreshold: 999}}, "", nil)
+	if err == nil || !strings.Contains(err.Error(), "below the API minimum") {
+		t.Fatalf("error = %v", err)
+	}
+}
+
+func TestCompactionItemRoundTripsVerbatim(t *testing.T) {
+	raw := `{"id":"cmp_1","type":"compaction","encrypted_content":"opaque","created_by":"server"}`
+	response, err := decodeResponse([]byte(`{"id":"r","model":"m","status":"completed","output":[` + raw +
+		`,{"id":"msg_1","type":"message","role":"assistant","status":"completed","content":[{"type":"output_text","text":"done","annotations":[]}]}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(response.Output) != 2 {
+		t.Fatalf("output = %#v", response.Output)
+	}
+	compaction := response.Output[0]
+	provider, ok := compaction.Data.(llm.ProviderItem)
+	if compaction.Type != llm.ItemProvider || compaction.ProviderID != "cmp_1" || !ok || provider.Type != "compaction" || provider.Display != nil {
+		t.Fatalf("compaction item = %#v", compaction)
+	}
+	item, err := requestInputItem(compaction)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, err := json.Marshal(item)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got, want map[string]any
+	if err := json.Unmarshal(body, &got); err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal([]byte(raw), &want); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("replayed = %#v, want %#v", got, want)
+	}
+}

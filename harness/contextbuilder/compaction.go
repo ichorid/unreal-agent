@@ -39,6 +39,10 @@ func (current *builder) BuildCompaction() (Result, error) {
 }
 
 func (current *builder) NeedsCompaction() bool {
+	if current.request.Model.Compaction == llm.CompactionServer {
+		// The provider compacts in-band using the same threshold.
+		return false
+	}
 	if len(current.prefixTokens) == 0 {
 		return false
 	}

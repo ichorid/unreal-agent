@@ -88,8 +88,31 @@ type Tool struct {
 type Model struct {
 	ID                  string
 	CompactionThreshold int64
+	Compaction          CompactionMode `json:",omitzero"`
 	MaxOutputTokens     *int64
 	ReasoningEffort     ReasoningEffort
+}
+
+// CompactionMode selects who compacts context once CompactionThreshold is reached.
+type CompactionMode string
+
+const (
+	// CompactionSummary (the default) has the harness summarize older history
+	// in a separate model turn and restart the context from that summary.
+	CompactionSummary CompactionMode = "summary"
+	// CompactionServer asks the provider to compact in-band (OpenAI Responses
+	// context_management). The provider returns an opaque compaction item, and
+	// reasoning after it survives, unlike a client-side summary.
+	CompactionServer CompactionMode = "server"
+)
+
+func (mode CompactionMode) Valid() bool {
+	switch mode {
+	case "", CompactionSummary, CompactionServer:
+		return true
+	default:
+		return false
+	}
 }
 
 type ReasoningEffort string

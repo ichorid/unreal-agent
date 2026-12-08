@@ -149,6 +149,25 @@ func TestCompactionThresholdFallsBackForUnknownModels(t *testing.T) {
 	}
 }
 
+func TestLoadReadsCompactionMode(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "models.json")
+	writeSettings(t, path, `{"providers":{"openai":{"info":{"id":"openai","name":"OpenAI"},"models":[{"id":"gpt-6.2-sol","name":"GPT-6.2 Sol","context_window":1050000,"compaction_threshold":200000,"compaction":"server"}]}}}`)
+	configured, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := configured.Compaction("openai", "gpt-6.2-sol"); got != "server" {
+		t.Fatalf("compaction = %q", got)
+	}
+	if got := configured.Compaction("openai", "gpt-6-astra"); got != "" {
+		t.Fatalf("default compaction = %q", got)
+	}
+	writeSettings(t, path, `{"providers":{"openai":{"info":{"id":"openai","name":"OpenAI"},"models":[{"id":"gpt-6.2-sol","name":"GPT-6.2 Sol","context_window":1050000,"compaction":"client"}]}}}`)
+	if _, err := Load(path); err == nil {
+		t.Fatal("invalid compaction mode accepted")
+	}
+}
+
 func TestLoadRejectsInvalidModels(t *testing.T) {
 	for _, contents := range []string{
 		``,

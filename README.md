@@ -55,3 +55,36 @@ We intend to preserve these invariants:
 For example, a proxy operations manager can send serialized operations to a
 local operations manager running in a process inside a remote sandbox, allowing
 tools to execute there.
+
+## Context compaction and usage reports
+
+Each model in `~/.config/unreal-agent/settings.json` (merged over
+[the built-in catalog](harness/settings/default_settings.json)) can choose how
+context is compacted once `compaction_threshold` is reached:
+
+- `"compaction": "summary"` (default): the harness asks the model for a handoff
+  summary and restarts the context from it. Works with every provider, but on
+  GPT-6.2 and later the rewritten history makes the API drop encrypted
+  reasoning that follows it.
+- `"compaction": "server"`: OpenAI Responses providers only. The request carries
+  `context_management` and the server compacts in-band, returning an opaque
+  `compaction` item. Reasoning survives, and later requests resend only the
+  system message and items from the latest compaction item on.
+
+```json
+{"providers":{"openai":{"info":{"id":"openai","name":"OpenAI"},"models":[
+  {"id":"gpt-6.2-sol","name":"GPT-6.2 Sol","context_window":1050000,
+   "compaction_threshold":244800,"compaction":"server"}]}}}
+```
+
+Models missing from settings use a 100K-token fallback threshold.
+
+`unreal-agent-usage` summarizes runner JSONL or session logs: cached vs
+uncached input, reasoning tokens, compactions, requests above the long-context
+price boundary, reasoning the API dropped (`prefix_mismatch` in
+`input_transformations`), and estimated cost:
+
+```sh
+unreal-agent-runner -p '...' > run.jsonl
+unreal-agent-usage -prices gpt-6.2-sol run.jsonl ~/.local/state/unreal-agent/sessions/*.session.jsonl
+```

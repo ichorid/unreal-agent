@@ -9,7 +9,7 @@ import (
 const runnerLog = `{"Sequence":1,"RecordedAt":"2026-12-08T10:00:00Z","Kind":"turn","Data":{"ID":"t1","PreviousTurnID":"","Type":"regular"}}
 {"Sequence":2,"RecordedAt":"2026-12-08T10:00:01Z","Kind":"model_response","Data":{"TurnID":"t1","Response":{"ID":"r1","Stop":"complete","Usage":{"InputTokens":100000,"CachedInputTokens":80000,"CacheWriteInputTokens":0,"OutputTokens":2000,"ReasoningTokens":1500},"InputTransformations":[{"id":"rs_1","reason":"prefix_mismatch"},{"id":"rs_2","reason":"other"}]}}}
 {"Sequence":3,"RecordedAt":"2026-12-08T10:00:02Z","Kind":"turn","Data":{"ID":"t2","PreviousTurnID":"t1","Type":"compaction"}}
-{"Sequence":4,"RecordedAt":"2026-12-08T10:00:03Z","Kind":"model_response","Data":{"TurnID":"t2","Response":{"ID":"r2","Stop":"complete","Usage":{"InputTokens":300000,"CachedInputTokens":0,"CacheWriteInputTokens":0,"OutputTokens":1000,"ReasoningTokens":0}}}}
+{"Sequence":4,"RecordedAt":"2026-12-08T10:00:03Z","Kind":"model_response","Data":{"TurnID":"t2","Response":{"ID":"r2","Stop":"complete","Usage":{"InputTokens":300000,"CachedInputTokens":0,"CacheWriteInputTokens":0,"OutputTokens":1000,"ReasoningTokens":0},"Output":[{"ProviderID":"cmp_1","Type":"provider","Data":{"Type":"compaction","Raw":{"id":"cmp_1","type":"compaction","encrypted_content":"x"}}}]}}}
 not json
 `
 
@@ -26,6 +26,9 @@ func TestReadRunnerLog(t *testing.T) {
 	}
 	if summary.PrefixMismatches != 1 || summary.ResponsesWithPrefixMismatch != 1 || summary.ResponsesWithTransformations != 1 {
 		t.Fatalf("transformations = %+v", summary)
+	}
+	if summary.ServerCompactions != 1 {
+		t.Fatalf("server compactions = %d", summary.ServerCompactions)
 	}
 	if summary.LongContextResponses != 1 || summary.MaxInputTokens != 300_000 || summary.SkippedLines != 1 {
 		t.Fatalf("long context = %+v", summary)

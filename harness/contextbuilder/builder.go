@@ -85,6 +85,9 @@ func (current *builder) AddControlMessage(request inbox.ControlMessage) {
 		if settings.CompactionThreshold != nil {
 			current.request.Model.CompactionThreshold = *settings.CompactionThreshold
 		}
+		if settings.Compaction != "" {
+			current.request.Model.Compaction = settings.Compaction
+		}
 		if settings.MaxOutputTokens != nil {
 			current.request.Model.MaxOutputTokens = settings.MaxOutputTokens
 		}
@@ -156,10 +159,40 @@ func (current *builder) Commit() {
 
 func (current *builder) Build() (Result, error) {
 	request := current.request
-	input := make([]llm.Item, 0, len(current.committedPrefix)+len(current.stagedSuffix))
-	input = append(input, current.committedPrefix...)
+	prefix := current.committedPrefix
+	var report Report
+	if request.Model.Compaction == llm.CompactionServer {
+		// The latest provider compaction item carries everything before it, so
+		// resend only the system message and what follows. Dropping the older
+		// items keeps requests small; the API retains reasoning across them.
+		if index := latestServerCompaction(prefix); index > 1 {
+			prefix = append(prefix[:1:1], prefix[index:]...)
+			report.Changes = append(report.Changes, Change{
+				Kind:   ChangeCompacted,
+				Source: "provider",
+				Reason: fmt.Sprintf("omitted %d items preceding the latest provider compaction", index-1),
+			})
+		}
+	}
+	input := make([]llm.Item, 0, len(prefix)+len(current.stagedSuffix))
+	input = append(input, prefix...)
 	input = append(input, current.stagedSuffix...)
 	request.Input = input
 	request.Tools = append([]llm.Tool(nil), request.Tools...)
-	return Result{Request: request}, nil
+	return Result{Request: request, Report: report}, nil
+}
+
+// ProviderCompactionType is the provider item type of an in-band compaction.
+const ProviderCompactionType = "compaction"
+
+func latestServerCompaction(items []llm.Item) int {
+	for index, item := range slices.Backward(items) {
+		if item.Type != llm.ItemProvider {
+			continue
+		}
+		if provider, ok := item.Data.(llm.ProviderItem); ok && provider.Type == ProviderCompactionType {
+			return index
+		}
+	}
+	return -1
 }

@@ -164,6 +164,23 @@ func responseOutputItem(source openaiapi.OutputItem) (llm.Item, bool, error) {
 			Type:       llm.ItemProvider,
 			Data:       provider,
 		}, true, nil
+	case "compaction":
+		// Opaque and encrypted; replayed verbatim, never edited.
+		raw, err := source.MarshalJSON()
+		if err != nil {
+			return llm.Item{}, false, err
+		}
+		var identity struct {
+			ID string `json:"id"`
+		}
+		if err := json.Unmarshal(raw, &identity); err != nil {
+			return llm.Item{}, false, fmt.Errorf("decode compaction item: %w", err)
+		}
+		return llm.Item{
+			ProviderID: identity.ID,
+			Type:       llm.ItemProvider,
+			Data:       llm.ProviderItem{Type: itemType, Raw: raw},
+		}, true, nil
 	default:
 		return llm.Item{}, false, fmt.Errorf("unsupported output item type %q", itemType)
 	}

@@ -396,3 +396,12 @@ func TestRequestRejectsMalformedReasoningJSON(t *testing.T) {
 		}
 	}
 }
+
+func TestRequestRejectsServerCompaction(t *testing.T) {
+	_, err := requestBody(llm.Request{
+		Model: llm.Model{ID: "claude-test", Compaction: llm.CompactionServer}, Input: []llm.Item{message(llm.RoleUser, "Hello")},
+	}, false, CacheTTL5m)
+	if err == nil || !strings.Contains(err.Error(), "server compaction is not supported") {
+		t.Fatalf("error = %v", err)
+	}
+}

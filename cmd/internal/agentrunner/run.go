@@ -279,6 +279,7 @@ func Run(
 		return fmt.Errorf("load model settings: %w", err)
 	}
 	selectedModel.CompactionThreshold = modelSettings.CompactionThreshold(selected.Name, selectedModel.ID)
+	selectedModel.Compaction = llm.CompactionMode(modelSettings.Compaction(selected.Name, selectedModel.ID))
 
 	storeDirectory, err := resolveSessionDirectory(*sessionDirectory, getenv)
 	if err != nil {
@@ -371,6 +372,7 @@ func Run(
 		Parameters: inbox.Settings{
 			Model:               model,
 			CompactionThreshold: new(selectedModel.CompactionThreshold),
+			Compaction:          selectedModel.Compaction,
 			MaxOutputTokens:     parsed.MaxOutputTokens,
 			ReasoningEffort:     reasoningEffort(parsed.ThinkingLevel),
 		},

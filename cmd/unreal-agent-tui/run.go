@@ -186,7 +186,8 @@ func run(ctx context.Context, args []string, getenv func(string) string, output 
 		}
 	}
 	selectedModel := llm.Model{ID: opts.model, ReasoningEffort: llm.ReasoningEffort(opts.effort),
-		CompactionThreshold: modelSettings.CompactionThreshold(provider.Name, opts.model)}
+		CompactionThreshold: modelSettings.CompactionThreshold(provider.Name, opts.model),
+		Compaction:          llm.CompactionMode(modelSettings.Compaction(provider.Name, opts.model))}
 	workspace, err := os.Getwd()
 	if err != nil {
 		return err
@@ -212,7 +213,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, output 
 	}
 	settingsPayload, err := json.Marshal(inbox.ControlMessage{
 		Mode:       inbox.UpdateSettings,
-		Parameters: inbox.Settings{Model: opts.model, CompactionThreshold: new(selectedModel.CompactionThreshold), ReasoningEffort: llm.ReasoningEffort(opts.effort)},
+		Parameters: inbox.Settings{Model: opts.model, CompactionThreshold: new(selectedModel.CompactionThreshold), Compaction: selectedModel.Compaction, ReasoningEffort: llm.ReasoningEffort(opts.effort)},
 	})
 	if err != nil {
 		return err

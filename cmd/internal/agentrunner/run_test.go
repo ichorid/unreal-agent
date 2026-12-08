@@ -718,8 +718,10 @@ func TestRunLoadsModelSettings(t *testing.T) {
 	for _, test := range []struct {
 		name, provider, model, settings string
 		threshold                       int64
+		compaction                      llm.CompactionMode
 		wantError                       bool
 	}{
+		{name: "server compaction", model: "gpt-6.2-sol", settings: `{"providers":{"openai":{"info":{"id":"openai","name":"OpenAI"},"models":[{"id":"gpt-6.2-sol","name":"GPT-6.2 Sol","context_window":1050000,"compaction_threshold":200000,"compaction":"server"}]}}}`, threshold: 200_000, compaction: llm.CompactionServer},
 		{name: "built-in", model: "gpt-6-astra", threshold: 244_800},
 		{name: "Codex built-in", provider: "openai-codex", model: "gpt-6-astra", threshold: 244_800},
 		{name: "provider-specific model", provider: "other", model: "gpt-6-astra", settings: `{"providers":{"other":{"info":{"id":"other","name":"Other"},"models":[{"id":"gpt-6-astra","name":"Other Astra","context_window":200000,"compaction_threshold":75000}]}}}`, threshold: 75_000},
@@ -769,7 +771,7 @@ func TestRunLoadsModelSettings(t *testing.T) {
 			}
 			select {
 			case request := <-requests:
-				if request.Model.ID != test.model || request.Model.CompactionThreshold != test.threshold {
+				if request.Model.ID != test.model || request.Model.CompactionThreshold != test.threshold || request.Model.Compaction != test.compaction {
 					t.Fatalf("model = %#v, want %s with threshold %d", request.Model, test.model, test.threshold)
 				}
 			default:

@@ -62,6 +62,7 @@ func TestInboxRejectsInvalidControlMessages(t *testing.T) {
 		`{"Mode":"settings","Parameters":{"Model":" "}}`,
 		`{"Mode":"settings","Parameters":{"Model":"model","CompactionThreshold":-1}}`,
 		`{"Mode":"settings","Parameters":{"CompactionThreshold":-1}}`,
+		`{"Mode":"settings","Parameters":{"Compaction":"client"}}`,
 		`{"Mode":"settings","Parameters":{"MaxOutputTokens":0}}`,
 		`{"Mode":"settings","Parameters":{"MaxOutputTokens":-1}}`,
 		`{"Mode":"settings","Parameters":{"SystemPrompt":"be concise"}}`,

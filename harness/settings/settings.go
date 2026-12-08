@@ -33,6 +33,8 @@ type Model struct {
 	Name                string `json:"name"`
 	ContextWindow       int64  `json:"context_window"`
 	CompactionThreshold int64  `json:"compaction_threshold"`
+	// Compaction is "summary" (default) or "server"; see llm.CompactionMode.
+	Compaction string `json:"compaction,omitzero"`
 }
 
 func Load(path string) (Settings, error) {
@@ -83,6 +85,11 @@ func (configured Settings) CompactionThreshold(providerID, modelID string) int64
 	return FallbackCompactionThreshold
 }
 
+// Compaction returns the configured compaction mode, or "" for the default.
+func (configured Settings) Compaction(providerID, modelID string) string {
+	return configured.Model(providerID, modelID).Compaction
+}
+
 func (configured Settings) Model(providerID, modelID string) Model {
 	for _, model := range configured.Providers[providerID].Models {
 		if model.ID == modelID {
@@ -121,6 +128,11 @@ func decodeSettings(data []byte) (Settings, error) {
 			seen[model.ID] = true
 			if model.CompactionThreshold < 0 {
 				return Settings{}, fmt.Errorf("provider %q model %q compaction_threshold must not be negative", id, model.ID)
+			}
+			switch model.Compaction {
+			case "", "summary", "server":
+			default:
+				return Settings{}, fmt.Errorf("provider %q model %q compaction must be \"summary\" or \"server\"", id, model.ID)
 			}
 			if model.CompactionThreshold == 0 {
 				model.CompactionThreshold = model.ContextWindow / 2

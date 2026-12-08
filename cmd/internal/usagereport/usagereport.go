@@ -62,6 +62,8 @@ type Summary struct {
 	// All counts every model response; Compaction counts only summarization turns.
 	All        Totals
 	Compaction Totals
+	// ServerCompactions counts provider compaction items (server compaction mode).
+	ServerCompactions int
 	// LongContextResponses exceeded Prices.LongContextThreshold.
 	LongContextResponses int
 	MaxInputTokens       int64
@@ -111,6 +113,11 @@ func Read(input io.Reader, prices Prices) (Summary, error) {
 		summary.All.add(usage, prices)
 		if turnTypes[response.TurnID] == session.TurnCompaction {
 			summary.Compaction.add(usage, prices)
+		}
+		for _, item := range response.Response.Output {
+			if provider, ok := item.Data.(llm.ProviderItem); ok && item.Type == llm.ItemProvider && provider.Type == "compaction" {
+				summary.ServerCompactions++
+			}
 		}
 		summary.MaxInputTokens = max(summary.MaxInputTokens, usage.InputTokens)
 		if prices.LongContextThreshold > 0 && usage.InputTokens > prices.LongContextThreshold {
@@ -192,17 +199,17 @@ func Write(output io.Writer, name string, summary Summary, prices Prices) error 
 		return 100 * float64(part) / float64(whole)
 	}
 	_, err := fmt.Fprintf(output, `%s
-  responses:              %d (compaction turns: %d)
+  responses:              %d (summary compaction turns: %d, server compactions: %d)
   input tokens:           %d (cached %.1f%%, cache writes %d, uncached %d)
   output tokens:          %d (reasoning %d)
   max request input:      %d
-  compaction tokens:      input %d, output %d
+  summary turn tokens:    input %d, output %d
   long-context responses: %d (> %d input tokens)
   input transformations:  %d responses
   prefix mismatches:      %d dropped items in %d of %d responses (%.1f%%)
 `,
 		name,
-		all.Responses, summary.Compaction.Responses,
+		all.Responses, summary.Compaction.Responses, summary.ServerCompactions,
 		all.InputTokens, percent(all.CachedInputTokens, all.InputTokens), all.CacheWriteInputTokens, all.UncachedInputTokens,
 		all.OutputTokens, all.ReasoningTokens,
 		summary.MaxInputTokens,
