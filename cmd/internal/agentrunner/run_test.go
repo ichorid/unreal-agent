@@ -144,7 +144,7 @@ description: Review code.
 	}
 	items := decodeLogItems(t, stdout.Bytes())
 	control, err := items[0].Data.(inbox.Input).DecodeControlMessage()
-	if err != nil || control.Mode != inbox.UpdateSettings || !reflect.DeepEqual(control.Parameters, inbox.Settings{Model: "gpt-test", CompactionThreshold: new(int64(64_000)), MaxOutputTokens: new(int64(2048)), ReasoningEffort: llm.ReasoningEffortMedium}) {
+	if err != nil || control.Mode != inbox.UpdateSettings || !reflect.DeepEqual(control.Parameters, inbox.Settings{Model: "gpt-test", CompactionThreshold: new(int64(64_000)), Compaction: llm.CompactionSummary, MaxOutputTokens: new(int64(2048)), ReasoningEffort: llm.ReasoningEffortMedium}) {
 		t.Fatalf("initial settings = %#v, error = %v", control, err)
 	}
 	ids := inputIDs(t, stdout.String())
@@ -771,7 +771,11 @@ func TestRunLoadsModelSettings(t *testing.T) {
 			}
 			select {
 			case request := <-requests:
-				if request.Model.ID != test.model || request.Model.CompactionThreshold != test.threshold || request.Model.Compaction != test.compaction {
+				wantCompaction := test.compaction
+				if wantCompaction == "" {
+					wantCompaction = llm.CompactionSummary
+				}
+				if request.Model.ID != test.model || request.Model.CompactionThreshold != test.threshold || request.Model.Compaction != wantCompaction {
 					t.Fatalf("model = %#v, want %s with threshold %d", request.Model, test.model, test.threshold)
 				}
 			default:

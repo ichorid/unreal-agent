@@ -159,7 +159,7 @@ func TestLoadReadsCompactionMode(t *testing.T) {
 	if got := configured.Compaction("openai", "gpt-6.2-sol"); got != "server" {
 		t.Fatalf("compaction = %q", got)
 	}
-	if got := configured.Compaction("openai", "gpt-6-astra"); got != "" {
+	if got := configured.Compaction("openai", "gpt-6-astra"); got != "summary" {
 		t.Fatalf("default compaction = %q", got)
 	}
 	writeSettings(t, path, `{"providers":{"openai":{"info":{"id":"openai","name":"OpenAI"},"models":[{"id":"gpt-6.2-sol","name":"GPT-6.2 Sol","context_window":1050000,"compaction":"client"}]}}}`)

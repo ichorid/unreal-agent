@@ -76,3 +76,17 @@ func TestCountTransformationsToleratesShapes(t *testing.T) {
 		}
 	}
 }
+
+func TestReadCountsOnlyForkOwnHistory(t *testing.T) {
+	lines := strings.Split(strings.TrimSpace(runnerLog), "\n")
+	log := lines[0] + "\n" + lines[1] + "\n" +
+		`{"Sequence":3,"RecordedAt":"2026-12-08T10:00:02Z","Kind":"fork","Data":{"ParentID":"parent","PreviousTurnID":"t1"}}` + "\n" +
+		lines[2] + "\n" + lines[3] + "\n"
+	summary, err := Read(strings.NewReader(log), Prices{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if summary.All.Responses != 1 || summary.All.InputTokens != 300_000 || summary.PrefixMismatches != 0 {
+		t.Fatalf("fork summary = %+v", summary)
+	}
+}

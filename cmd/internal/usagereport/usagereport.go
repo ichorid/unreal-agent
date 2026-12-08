@@ -103,6 +103,9 @@ func Read(input io.Reader, prices Prices) (Summary, error) {
 			turnTypes[data.ID] = data.Type
 		case sessionstore.ModelResponse:
 			responses = append(responses, data)
+		case sessionstore.Fork:
+			// A fork log starts with its parent's history; count only its own.
+			responses = responses[:0]
 		}
 	}
 	if err := scanner.Err(); err != nil {

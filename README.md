@@ -68,8 +68,10 @@ context is compacted once `compaction_threshold` is reached:
   reasoning that follows it.
 - `"compaction": "server"`: OpenAI Responses providers only. The request carries
   `context_management` and the server compacts in-band, returning an opaque
-  `compaction` item. Reasoning survives, and later requests resend only the
-  system message and items from the latest compaction item on.
+  `compaction` item. Reasoning survives, and history before the latest
+  compaction item is dropped (the system message is kept). Results of tool
+  calls that started before a compaction arrive as user messages; image
+  outputs in them are replaced by a placeholder.
 
 ```json
 {"providers":{"openai":{"info":{"id":"openai","name":"OpenAI"},"models":[

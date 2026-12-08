@@ -3,6 +3,7 @@ package contextbuilder
 import (
 	_ "embed"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -64,6 +65,7 @@ func (current *builder) Compact(response llm.Response) (Builder, bool) {
 	for _, tool := range current.request.Tools {
 		rebuilt.AddTool(tool)
 	}
+	rebuilt.compactedCalls = maps.Clone(current.compactedCalls)
 	rebuilt.addCompactionSummary(response)
 	rebuilt.carryForwardContext(current, start)
 	return rebuilt, true

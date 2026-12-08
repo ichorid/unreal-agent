@@ -196,7 +196,7 @@ func TestRunMainResumesInterruptedDeliveryWithDuplicateInput(t *testing.T) {
 					}
 					if control.Mode == inbox.UpdateSettings {
 						settings++
-						if !reflect.DeepEqual(control.Parameters, inbox.Settings{Model: model, CompactionThreshold: new(modelsettings.FallbackCompactionThreshold), ReasoningEffort: effort}) {
+						if !reflect.DeepEqual(control.Parameters, inbox.Settings{Model: model, CompactionThreshold: new(modelsettings.FallbackCompactionThreshold), Compaction: llm.CompactionSummary, ReasoningEffort: effort}) {
 							t.Fatalf("recorded settings = %#v", control.Parameters)
 						}
 					}

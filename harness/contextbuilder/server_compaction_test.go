@@ -3,6 +3,7 @@ package contextbuilder
 import (
 	"encoding/json/jsontext"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/unreallabsai/unreal-agent/harness/inbox"
@@ -69,18 +70,45 @@ func TestServerCompactionResendsFromLatestCompactionItem(t *testing.T) {
 	if !reflect.DeepEqual(input[1:], []llm.Item{compactionItem("cmp_2"), assistantMessage("two"), userMessage("staged")}) {
 		t.Fatalf("input after system = %#v", input[1:])
 	}
-	if len(built.Report.Changes) != 1 || built.Report.Changes[0].Kind != ChangeCompacted {
-		t.Fatalf("report = %#v", built.Report)
-	}
 
-	// Pruning is a projection: history is retained for replay and mode switches.
+	// Compacted history is gone from state, so switching modes never resends it.
 	current.AddControlMessage(serverSettings(llm.CompactionSummary))
-	built, err = current.Build()
+	switched, err := current.Build()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(built.Request.Input) != 8 || len(built.Report.Changes) != 0 {
-		t.Fatalf("summary mode input = %d items, report = %#v", len(built.Request.Input), built.Report)
+	if !reflect.DeepEqual(switched.Request.Input, input) {
+		t.Fatalf("summary mode input = %#v", switched.Request.Input)
+	}
+}
+
+func TestSummaryCompactionAfterServerCompactionUsesOnlyRetainedHistory(t *testing.T) {
+	current := NewBuilder()
+	current.SetModel(llm.Model{ID: "gpt-6.2-sol", Compaction: llm.CompactionServer, CompactionThreshold: 50_000})
+	for turn := range 4 {
+		current.AddExternalInput(inbox.Input{ID: inbox.ID(rune('a' + turn)), Kind: inbox.InputExternal, Payload: jsontext.Value(`"` + strings.Repeat("x", 10) + `"`)})
+		current.Commit()
+		current.AddModelResponse(llm.Response{Output: []llm.Item{assistantMessage("pre")}, Usage: llm.Usage{TokenUsage: llm.TokenUsage{InputTokens: 400_000}}})
+	}
+	current.AddModelResponse(llm.Response{Output: []llm.Item{compactionItem("cmp"), assistantMessage("post")}, Usage: llm.Usage{TokenUsage: llm.TokenUsage{InputTokens: 30_000}}})
+	current.AddControlMessage(serverSettings(llm.CompactionSummary))
+	if current.NeedsCompaction() {
+		t.Fatal("pre-compaction checkpoints still drive summary scheduling")
+	}
+	current.AddExternalInput(inbox.Input{ID: "next", Kind: inbox.InputExternal, Payload: jsontext.Value(`"next"`)})
+	current.Commit()
+	current.AddModelResponse(llm.Response{Output: []llm.Item{assistantMessage("big")}, Usage: llm.Usage{TokenUsage: llm.TokenUsage{InputTokens: 60_000}}})
+	if !current.NeedsCompaction() {
+		t.Fatal("summary compaction not scheduled above threshold")
+	}
+	summary, err := current.BuildCompaction()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, item := range summary.Request.Input {
+		if message, ok := item.Data.(llm.Message); ok && message.Text == "pre" {
+			t.Fatalf("summary request resends compacted history: %#v", summary.Request.Input)
+		}
 	}
 }
 

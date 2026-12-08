@@ -85,9 +85,14 @@ func (configured Settings) CompactionThreshold(providerID, modelID string) int64
 	return FallbackCompactionThreshold
 }
 
-// Compaction returns the configured compaction mode, or "" for the default.
+// Compaction returns the configured compaction mode, defaulting to "summary".
+// It is never empty: an empty mode in recorded settings means "unchanged", so a
+// resumed session could otherwise never leave a previously recorded mode.
 func (configured Settings) Compaction(providerID, modelID string) string {
-	return configured.Model(providerID, modelID).Compaction
+	if mode := configured.Model(providerID, modelID).Compaction; mode != "" {
+		return mode
+	}
+	return "summary"
 }
 
 func (configured Settings) Model(providerID, modelID string) Model {

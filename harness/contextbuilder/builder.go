@@ -27,6 +27,9 @@ type builder struct {
 	committedPrefix []llm.Item
 	stagedSuffix    []llm.Item
 	prefixTokens    []prefixToken
+	// compactedCalls names tool calls dropped by a provider compaction, so a
+	// late result can still say which call it belongs to.
+	compactedCalls map[string]string
 }
 
 type prefixToken struct {
@@ -111,7 +114,25 @@ func (current *builder) SetSystemPrompt(prompt string) {
 }
 
 func (current *builder) AddModelResponse(response llm.Response) {
+	start := len(current.committedPrefix)
 	current.committedPrefix = append(current.committedPrefix, response.Output...)
+	if index := latestServerCompaction(current.committedPrefix); index >= start && index > 1 {
+		// The provider compaction item carries everything before it. Drop that
+		// history from state, not just from requests, so later mode or model
+		// switches and summary compaction never resend it. Earlier token
+		// checkpoints index into the dropped history.
+		for _, item := range current.committedPrefix[1:index] {
+			if item.Type == llm.ItemToolCall {
+				call := item.Data.(llm.ToolCall)
+				if current.compactedCalls == nil {
+					current.compactedCalls = make(map[string]string)
+				}
+				current.compactedCalls[call.CallID] = call.Name
+			}
+		}
+		current.committedPrefix = append(current.committedPrefix[:1:1], current.committedPrefix[index:]...)
+		current.prefixTokens = nil
+	}
 	current.prefixTokens = append(current.prefixTokens, prefixToken{
 		committedPrefixIndex: len(current.committedPrefix),
 		Tokens:               response.Usage.InputTokens + response.Usage.OutputTokens,
@@ -159,30 +180,15 @@ func (current *builder) Commit() {
 
 func (current *builder) Build() (Result, error) {
 	request := current.request
-	prefix := current.committedPrefix
-	var report Report
-	if request.Model.Compaction == llm.CompactionServer {
-		// The latest provider compaction item carries everything before it, so
-		// resend only the system message and what follows. Dropping the older
-		// items keeps requests small; the API retains reasoning across them.
-		if index := latestServerCompaction(prefix); index > 1 {
-			prefix = append(prefix[:1:1], prefix[index:]...)
-			report.Changes = append(report.Changes, Change{
-				Kind:   ChangeCompacted,
-				Source: "provider",
-				Reason: fmt.Sprintf("omitted %d items preceding the latest provider compaction", index-1),
-			})
-		}
-	}
-	input := make([]llm.Item, 0, len(prefix)+len(current.stagedSuffix))
-	input = append(input, prefix...)
+	input := make([]llm.Item, 0, len(current.committedPrefix)+len(current.stagedSuffix))
+	input = append(input, current.committedPrefix...)
 	input = append(input, current.stagedSuffix...)
-	if len(prefix) < len(current.committedPrefix) {
+	if len(current.compactedCalls) != 0 {
 		input = current.detachOrphanToolResults(input)
 	}
 	request.Input = input
 	request.Tools = append([]llm.Tool(nil), request.Tools...)
-	return Result{Request: request, Report: report}, nil
+	return Result{Request: request}, nil
 }
 
 // detachOrphanToolResults rewrites results whose tool call was omitted before
@@ -221,12 +227,9 @@ func (current *builder) detachOrphanToolResults(input []llm.Item) []llm.Item {
 }
 
 func (current *builder) orphanToolResultText(result llm.ToolResult) string {
-	name := "unknown tool"
-	for _, item := range current.committedPrefix {
-		if item.Type == llm.ItemToolCall && item.Data.(llm.ToolCall).CallID == result.CallID {
-			name = item.Data.(llm.ToolCall).Name
-			break
-		}
+	name, ok := current.compactedCalls[result.CallID]
+	if !ok {
+		name = "unknown tool"
 	}
 	var text strings.Builder
 	fmt.Fprintf(&text, "Result of tool call %s (%s), which started before context compaction:", result.CallID, name)
