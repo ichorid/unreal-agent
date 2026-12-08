@@ -177,9 +177,69 @@ func (current *builder) Build() (Result, error) {
 	input := make([]llm.Item, 0, len(prefix)+len(current.stagedSuffix))
 	input = append(input, prefix...)
 	input = append(input, current.stagedSuffix...)
+	if len(prefix) < len(current.committedPrefix) {
+		input = current.detachOrphanToolResults(input)
+	}
 	request.Input = input
 	request.Tools = append([]llm.Tool(nil), request.Tools...)
 	return Result{Request: request, Report: report}, nil
+}
+
+// detachOrphanToolResults rewrites results whose tool call was omitted before
+// the latest provider compaction, such as a long-running call that finished
+// after it. The API rejects a function output without its call, so the result
+// is delivered as a user message instead. Items are only appended after the
+// compaction, so this never changes an earlier request's prefix.
+func (current *builder) detachOrphanToolResults(input []llm.Item) []llm.Item {
+	calls := make(map[string]bool)
+	for _, item := range input {
+		if item.Type == llm.ItemToolCall {
+			calls[item.Data.(llm.ToolCall).CallID] = true
+		}
+	}
+	var rewritten []llm.Item
+	for index, item := range input {
+		if item.Type != llm.ItemToolResult {
+			continue
+		}
+		result := item.Data.(llm.ToolResult)
+		if calls[result.CallID] {
+			continue
+		}
+		if rewritten == nil {
+			rewritten = slices.Clone(input)
+		}
+		rewritten[index] = llm.Item{Type: llm.ItemMessage, Data: llm.Message{
+			Role: llm.RoleUser,
+			Text: current.orphanToolResultText(result),
+		}}
+	}
+	if rewritten == nil {
+		return input
+	}
+	return rewritten
+}
+
+func (current *builder) orphanToolResultText(result llm.ToolResult) string {
+	name := "unknown tool"
+	for _, item := range current.committedPrefix {
+		if item.Type == llm.ItemToolCall && item.Data.(llm.ToolCall).CallID == result.CallID {
+			name = item.Data.(llm.ToolCall).Name
+			break
+		}
+	}
+	var text strings.Builder
+	fmt.Fprintf(&text, "Result of tool call %s (%s), which started before context compaction:", result.CallID, name)
+	for _, output := range result.Output {
+		switch output.Kind {
+		case llm.ToolResultText:
+			text.WriteString("\n")
+			text.WriteString(output.Value)
+		default:
+			fmt.Fprintf(&text, "\n[%s output omitted]", output.Kind)
+		}
+	}
+	return text.String()
 }
 
 // ProviderCompactionType is the provider item type of an in-band compaction.
