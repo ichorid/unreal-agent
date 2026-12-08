@@ -22,6 +22,7 @@ import (
 	"github.com/unreallabsai/unreal-agent/harness/inbox"
 	"github.com/unreallabsai/unreal-agent/harness/llm"
 	"github.com/unreallabsai/unreal-agent/harness/sessionstore"
+	modelsettings "github.com/unreallabsai/unreal-agent/harness/settings"
 )
 
 func TestRunMainExecutesBatchedMessages(t *testing.T) {
@@ -722,12 +723,12 @@ func TestRunLoadsModelSettings(t *testing.T) {
 		{name: "built-in", model: "gpt-6-astra", threshold: 244_800},
 		{name: "Codex built-in", provider: "openai-codex", model: "gpt-6-astra", threshold: 244_800},
 		{name: "provider-specific model", provider: "other", model: "gpt-6-astra", settings: `{"providers":{"other":{"info":{"id":"other","name":"Other"},"models":[{"id":"gpt-6-astra","name":"Other Astra","context_window":200000,"compaction_threshold":75000}]}}}`, threshold: 75_000},
-		{name: "unconfigured provider", provider: "other", model: "gpt-6-astra"},
+		{name: "unconfigured provider", provider: "other", model: "gpt-6-astra", threshold: modelsettings.FallbackCompactionThreshold},
 		{name: "override", model: "gpt-6-astra", settings: `{"providers":{"openai":{"info":{"id":"openai","name":"OpenAI"},"models":[{"id":"gpt-6-astra","name":"GPT-6 Astra","context_window":200000,"compaction_threshold":64000}]}}}`, threshold: 64_000},
 		{name: "custom model", model: "custom", settings: `{"providers":{"openai":{"info":{"id":"openai","name":"OpenAI"},"models":[{"id":"custom","name":"Custom","context_window":200000,"compaction_threshold":75000}]}}}`, threshold: 75_000},
 		{name: "default threshold", model: "custom", settings: `{"providers":{"openai":{"info":{"id":"openai","name":"OpenAI"},"models":[{"id":"custom","name":"Custom","context_window":200000}]}}}`, threshold: 100_000},
 		{name: "zero threshold", model: "custom", settings: `{"providers":{"openai":{"info":{"id":"openai","name":"OpenAI"},"models":[{"id":"custom","name":"Custom","context_window":200000,"compaction_threshold":0}]}}}`, threshold: 100_000},
-		{name: "unknown model", model: "unknown"},
+		{name: "unknown model", model: "unknown", threshold: modelsettings.FallbackCompactionThreshold},
 		{name: "invalid settings", model: "gpt-6-astra", settings: `{"providers":{"openai":{"info":{"id":"openai","name":"OpenAI"},"models":[{"id":"gpt-6-astra","name":"GPT-6 Astra","context_window":200000,"compaction_threshold":-1}]}}}`, wantError: true},
 	} {
 		t.Run(test.name, func(t *testing.T) {

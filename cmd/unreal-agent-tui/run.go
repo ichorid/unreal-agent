@@ -186,7 +186,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, output 
 		}
 	}
 	selectedModel := llm.Model{ID: opts.model, ReasoningEffort: llm.ReasoningEffort(opts.effort),
-		CompactionThreshold: modelSettings.Model(provider.Name, opts.model).CompactionThreshold}
+		CompactionThreshold: modelSettings.CompactionThreshold(provider.Name, opts.model)}
 	workspace, err := os.Getwd()
 	if err != nil {
 		return err

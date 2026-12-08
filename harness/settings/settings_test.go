@@ -43,6 +43,7 @@ func TestLoad(t *testing.T) {
 				{ID: "gpt-5.6-terra", Name: "GPT-5.6 Terra", ContextWindow: 1_050_000, CompactionThreshold: 244_800},
 				{ID: "gpt-5.6-luna", Name: "GPT-5.6 Luna", ContextWindow: 1_050_000, CompactionThreshold: 244_800},
 				{ID: "gpt-5.6-cyber", Name: "GPT-5.6 Cyber", ContextWindow: 400_000, CompactionThreshold: 244_800},
+				{ID: "gpt-6.2-sol", Name: "GPT-6.2 Sol", ContextWindow: 1_050_000, CompactionThreshold: 244_800},
 			},
 		},
 		"openai-codex": {
@@ -55,6 +56,7 @@ func TestLoad(t *testing.T) {
 				{ID: "gpt-5.6-sol", Name: "GPT-5.6 Sol", ContextWindow: 1_050_000, CompactionThreshold: 244_800},
 				{ID: "gpt-5.6-terra", Name: "GPT-5.6 Terra", ContextWindow: 1_050_000, CompactionThreshold: 244_800},
 				{ID: "gpt-5.6-luna", Name: "GPT-5.6 Luna", ContextWindow: 1_050_000, CompactionThreshold: 244_800},
+				{ID: "gpt-6.2-sol", Name: "GPT-6.2 Sol", ContextWindow: 1_050_000, CompactionThreshold: 244_800},
 			},
 		},
 	}}
@@ -83,6 +85,7 @@ func TestLoad(t *testing.T) {
 			{ID: "gpt-5.6-terra", Name: "GPT-5.6 Terra", ContextWindow: 1_050_000, CompactionThreshold: 244_800},
 			{ID: "gpt-5.6-luna", Name: "GPT-5.6 Luna", ContextWindow: 1_050_000, CompactionThreshold: 244_800},
 			{ID: "gpt-5.6-cyber", Name: "GPT-5.6 Cyber", ContextWindow: 400_000, CompactionThreshold: 244_800},
+			{ID: "gpt-6.2-sol", Name: "GPT-6.2 Sol", ContextWindow: 1_050_000, CompactionThreshold: 244_800},
 			{ID: "custom", Name: "Custom model", ContextWindow: 150_000, CompactionThreshold: 75_000},
 			{ID: "zero", Name: "Zero threshold", ContextWindow: 100_000, CompactionThreshold: 50_000},
 		},
@@ -120,6 +123,29 @@ func TestLoadDefaultsThresholdToHalfContextWindow(t *testing.T) {
 				t.Fatalf("threshold = %d, want %d", got, test.threshold)
 			}
 		})
+	}
+}
+
+func TestCompactionThresholdFallsBackForUnknownModels(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "models.json")
+	writeSettings(t, path, `{"providers":{"openai":{"info":{"id":"openai","name":"OpenAI"},"models":[{"id":"custom","name":"Custom","context_window":1}]}}}`)
+	configured, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, test := range []struct {
+		provider, model string
+		want            int64
+	}{
+		{provider: "openai", model: "gpt-6.2-sol", want: 244_800},
+		{provider: "openai-codex", model: "gpt-6.2-sol", want: 244_800},
+		{provider: "openai", model: "custom", want: 0},
+		{provider: "openai", model: "missing", want: FallbackCompactionThreshold},
+		{provider: "missing", model: "gpt-6.2-sol", want: FallbackCompactionThreshold},
+	} {
+		if got := configured.CompactionThreshold(test.provider, test.model); got != test.want {
+			t.Errorf("CompactionThreshold(%q, %q) = %d, want %d", test.provider, test.model, got, test.want)
+		}
 	}
 }
 

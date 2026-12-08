@@ -123,6 +123,12 @@
           "name": "GPT-5.6 Cyber",
           "context_window": 400000,
           "compaction_threshold": 244800
+        },
+        {
+          "id": "gpt-6.2-sol",
+          "name": "GPT-6.2 Sol",
+          "context_window": 1050000,
+          "compaction_threshold": 244800
         }
       ]
     },
@@ -171,6 +177,12 @@
         {
           "id": "gpt-5.6-luna",
           "name": "GPT-5.6 Luna",
+          "context_window": 1050000,
+          "compaction_threshold": 244800
+        },
+        {
+          "id": "gpt-6.2-sol",
+          "name": "GPT-6.2 Sol",
           "context_window": 1050000,
           "compaction_threshold": 244800
         }

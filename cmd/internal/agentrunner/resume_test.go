@@ -17,6 +17,7 @@ import (
 	"github.com/unreallabsai/unreal-agent/harness/llm"
 	"github.com/unreallabsai/unreal-agent/harness/sessionstore"
 	"github.com/unreallabsai/unreal-agent/harness/sessionstore/localfile"
+	modelsettings "github.com/unreallabsai/unreal-agent/harness/settings"
 )
 
 func TestRunResumesAfterOutputFailure(t *testing.T) {
@@ -195,7 +196,7 @@ func TestRunMainResumesInterruptedDeliveryWithDuplicateInput(t *testing.T) {
 					}
 					if control.Mode == inbox.UpdateSettings {
 						settings++
-						if !reflect.DeepEqual(control.Parameters, inbox.Settings{Model: model, CompactionThreshold: new(int64(0)), ReasoningEffort: effort}) {
+						if !reflect.DeepEqual(control.Parameters, inbox.Settings{Model: model, CompactionThreshold: new(modelsettings.FallbackCompactionThreshold), ReasoningEffort: effort}) {
 							t.Fatalf("recorded settings = %#v", control.Parameters)
 						}
 					}

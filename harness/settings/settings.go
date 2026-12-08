@@ -67,6 +67,22 @@ func Load(path string) (Settings, error) {
 	return configured, nil
 }
 
+// FallbackCompactionThreshold applies to models missing from settings. It sits
+// below every built-in threshold so that unknown small-window models still
+// compact before overflowing, while avoiding summarization on nearly every turn.
+const FallbackCompactionThreshold int64 = 100_000
+
+// CompactionThreshold returns the configured threshold, or
+// FallbackCompactionThreshold when the model is not configured.
+func (configured Settings) CompactionThreshold(providerID, modelID string) int64 {
+	for _, model := range configured.Providers[providerID].Models {
+		if model.ID == modelID {
+			return model.CompactionThreshold
+		}
+	}
+	return FallbackCompactionThreshold
+}
+
 func (configured Settings) Model(providerID, modelID string) Model {
 	for _, model := range configured.Providers[providerID].Models {
 		if model.ID == modelID {

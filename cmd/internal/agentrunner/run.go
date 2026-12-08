@@ -278,7 +278,7 @@ func Run(
 	if err != nil {
 		return fmt.Errorf("load model settings: %w", err)
 	}
-	selectedModel.CompactionThreshold = modelSettings.Model(selected.Name, selectedModel.ID).CompactionThreshold
+	selectedModel.CompactionThreshold = modelSettings.CompactionThreshold(selected.Name, selectedModel.ID)
 
 	storeDirectory, err := resolveSessionDirectory(*sessionDirectory, getenv)
 	if err != nil {
