@@ -241,7 +241,7 @@ func TestCompactionStartsNewTokenCheckpoints(t *testing.T) {
 		t.Fatal("second compaction did not reset checkpoints")
 	}
 	want = withPreamble(llm.Item{Type: llm.ItemMessage, Data: llm.Message{Role: llm.RoleUser, Text: "summary"}})
-	want = append(want, rebuilt.committedPrefix[len(before)+len(response.Output):]...)
+	want = append(want, withoutResponsesReasoning(rebuilt.committedPrefix[len(before)+len(response.Output):])...)
 	if got := buildCompactionContext(t, second).Request.Input; !reflect.DeepEqual(got, want) {
 		t.Fatalf("second compaction = %#v, want %#v", got, want)
 	}

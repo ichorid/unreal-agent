@@ -64,7 +64,7 @@ func TestCompactionRebuildsContextAndPreservesStaging(t *testing.T) {
 			}
 			want := accepted.Request
 			want.Input = []llm.Item{accepted.Request.Input[0], {Type: llm.ItemMessage, Data: llm.Message{Role: llm.RoleUser, Text: "Next steps"}}}
-			want.Input = append(want.Input, accepted.Request.Input[start:]...)
+			want.Input = append(want.Input, withoutResponsesReasoning(accepted.Request.Input[start:])...)
 			if start == 0 || !reflect.DeepEqual(built.Request, want) {
 				t.Fatalf("rebuilt request = %#v, want %#v", built.Request, want)
 			}
@@ -108,7 +108,6 @@ func TestCompactionReplacesPreviousSummaryUsingNewUsage(t *testing.T) {
 	want := withPreamble(
 		llm.Item{Type: llm.ItemMessage, Data: llm.Message{Role: llm.RoleUser, Text: "Second summary"}},
 		llm.Item{Type: llm.ItemMessage, Data: llm.Message{Role: llm.RoleUser, Text: "G input"}},
-		llm.Item{Type: llm.ItemProvider, Data: llm.ProviderItem{Type: "reasoning", Raw: jsontext.Value(`{"type":"reasoning"}`), Display: &llm.ProviderDisplay{Kind: llm.ProviderDisplayReasoning, Text: "G reasoning"}}},
 		llm.Item{Type: llm.ItemMessage, Data: llm.Message{Role: llm.RoleAssistant, Text: "G output"}},
 	)
 	if !reflect.DeepEqual(built.Request.Input, want) {

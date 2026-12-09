@@ -63,20 +63,28 @@ Each model in `~/.config/unreal-agent/settings.json` (merged over
 context is compacted once `compaction_threshold` is reached:
 
 - `"compaction": "summary"` (default): the harness asks the model for a handoff
-  summary and restarts the context from it. Works with every provider, but on
-  GPT-6.2 and later the rewritten history makes the API drop encrypted
-  reasoning that follows it.
-- `"compaction": "server"`: OpenAI Responses providers only. The request carries
-  `context_management` and the server compacts in-band, returning an opaque
-  `compaction` item. Reasoning survives, and history before the latest
-  compaction item is dropped (the system message is kept). Results of tool
-  calls that started before a compaction arrive as user messages; image
-  outputs in them are replaced by a placeholder.
+  summary and restarts the context from it. Works with every provider. OpenAI
+  reasoning items in the turns kept after the summary are dropped at that point:
+  they were produced against the history the summary replaced, and the API
+  would reject them (`prefix_mismatch`) on every later request.
+- `"compaction": "server"` (experimental): OpenAI Responses providers only. The
+  request carries `context_management` and the server compacts in-band,
+  returning an opaque `compaction` item; history before the latest compaction
+  item is dropped (the system message is kept). Results of tool calls that
+  started before a compaction arrive as user messages; image outputs in them
+  are replaced by a placeholder. **Known problem (GPT-6.2 Sol, December 2026):
+  every reasoning item produced after a server compaction is dropped by the API
+  on the next request, so the model works without its reasoning from then on.**
+  No client-side history layout avoided it (first message kept or not, full
+  history resent, rejected items removed, items resent verbatim); Codex CLI
+  keeps this feature behind an experimental flag. In a 150-request task it took
+  twice the requests and 2.6x the input tokens of `summary`. Use `summary`
+  unless you are testing a server-side fix.
 
 ```json
 {"providers":{"openai":{"info":{"id":"openai","name":"OpenAI"},"models":[
   {"id":"gpt-6.2-sol","name":"GPT-6.2 Sol","context_window":1050000,
-   "compaction_threshold":244800,"compaction":"server"}]}}}
+   "compaction_threshold":244800,"compaction":"summary"}]}}}
 ```
 
 Models missing from settings use a 100K-token fallback threshold.

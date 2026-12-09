@@ -50,7 +50,7 @@ func TestBuildCompactionSelectsSamePrefixAsReconstruction(t *testing.T) {
 	}
 	accepted := buildCompactionContext(t, current).Request.Input
 	want := []llm.Item{accepted[0], {Type: llm.ItemMessage, Data: llm.Message{Role: llm.RoleUser, Text: "summary"}}}
-	want = append(want, accepted[7:]...)
+	want = append(want, withoutResponsesReasoning(accepted[7:])...)
 	if got := buildCompactionContext(t, rebuilt).Request.Input; !reflect.DeepEqual(got, want) {
 		t.Fatalf("reconstruction did not replace exactly the summarized prefix: %#v", got)
 	}

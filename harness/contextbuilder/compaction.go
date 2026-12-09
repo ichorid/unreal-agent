@@ -164,6 +164,26 @@ func (current *builder) carryForwardContext(source *builder, start int) {
 		}
 	}
 	current.Commit()
-	current.committedPrefix = append(current.committedPrefix, source.committedPrefix[start:]...)
+	for _, item := range source.committedPrefix[start:] {
+		if isResponsesReasoning(item) {
+			continue
+		}
+		current.committedPrefix = append(current.committedPrefix, item)
+	}
 	current.stagedSuffix = append(current.stagedSuffix, source.stagedSuffix...)
 }
+
+// isResponsesReasoning reports an OpenAI Responses reasoning item. One kept
+// past a summary compaction can never be used again: the provider checks it
+// against the context it was produced in, which the summary replaced, and
+// drops it from every later request with reason prefix_mismatch (observed with
+// GPT-6.2 Sol, 2026-12-09). Anthropic thinking blocks have other types.
+func isResponsesReasoning(item llm.Item) bool {
+	if item.Type != llm.ItemProvider {
+		return false
+	}
+	provider, ok := item.Data.(llm.ProviderItem)
+	return ok && provider.Type == responsesReasoningType
+}
+
+const responsesReasoningType = "reasoning"

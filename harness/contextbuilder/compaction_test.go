@@ -4,6 +4,7 @@ import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/unreallabsai/unreal-agent/harness/inbox"
@@ -294,5 +295,43 @@ func TestCompactionPreservesOrderedPendingCallsAndResults(t *testing.T) {
 	)
 	if got := buildCompactionContext(t, rebuilt).Request.Input; !reflect.DeepEqual(got, want) {
 		t.Fatalf("carried prefix = %#v, want %#v", got, want)
+	}
+}
+
+func withoutResponsesReasoning(items []llm.Item) []llm.Item {
+	var kept []llm.Item
+	for _, item := range items {
+		if !isResponsesReasoning(item) {
+			kept = append(kept, item)
+		}
+	}
+	return kept
+}
+
+func TestCompactionDropsResponsesReasoningFromTheRetainedTurns(t *testing.T) {
+	current := NewBuilder().(*builder)
+	thinking := llm.Item{Type: llm.ItemProvider, Data: llm.ProviderItem{Type: "thinking", Raw: jsontext.Value(`{"type":"thinking"}`)}}
+	addCompactionTestTurn(t, current, 0, 10_000)
+	addCompactionTestTurn(t, current, 1, 40_000)
+	addCompactionTestTurn(t, current, 2, 45_000, thinking)
+
+	rebuilt, ok := current.Compact(usableCompactionResponse("summary"))
+	if !ok {
+		t.Fatal("compaction rejected")
+	}
+	// Turn C is retained; its Responses reasoning was produced against the
+	// summarized history, so the provider would reject it on every request.
+	// Other provider items, such as Anthropic thinking blocks, stay.
+	want := withPreamble(
+		llm.Item{Type: llm.ItemMessage, Data: llm.Message{Role: llm.RoleUser, Text: "summary"}},
+		llm.Item{Type: llm.ItemMessage, Data: llm.Message{Role: llm.RoleUser, Text: "C input"}},
+		llm.Item{Type: llm.ItemMessage, Data: llm.Message{Role: llm.RoleAssistant, Text: "C output"}},
+		thinking,
+	)
+	if got := buildCompactionContext(t, rebuilt).Request.Input; !reflect.DeepEqual(got, want) {
+		t.Fatalf("rebuilt context = %#v, want %#v", got, want)
+	}
+	if built := buildCompactionContext(t, current).Request.Input; !slices.ContainsFunc(built, isResponsesReasoning) {
+		t.Fatal("compaction changed the original builder")
 	}
 }

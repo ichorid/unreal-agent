@@ -280,6 +280,9 @@ func Run(
 	}
 	selectedModel.CompactionThreshold = modelSettings.CompactionThreshold(selected.Name, selectedModel.ID)
 	selectedModel.Compaction = llm.CompactionMode(modelSettings.Compaction(selected.Name, selectedModel.ID))
+	if selectedModel.Compaction == llm.CompactionServer {
+		fmt.Fprintln(flagOutput, "warning: server compaction is experimental: the API drops reasoning produced after a compaction (see README)")
+	}
 
 	storeDirectory, err := resolveSessionDirectory(*sessionDirectory, getenv)
 	if err != nil {
